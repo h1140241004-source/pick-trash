@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SDGs 不塑永續-淨灘</title>
+  <style>
+    html,body{height:100%;margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,'Noto Sans TC',sans-serif;color:#073642;background:#aee0ff;cursor:url('https://cdn-icons-png.flaticon.com/512/709/709496.png') 16 0, auto;}
+    .page{min-height:100%;display:flex;flex-direction:column;}
+
+    header{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;background:rgba(255,255,255,0.7);backdrop-filter:blur(5px);position:relative;z-index:5;}
+    h1{margin:0;font-size:26px;font-weight:800;letter-spacing:0.6px}
+    .status{font-size:16px;text-align:right}
+    .score{font-weight:700}
+
+    .arena{position:relative;flex:1;overflow:hidden;background:linear-gradient(to bottom, #b5e9ff 0%, #c8f3ff 40%, #ffeab5 40%, #fff3c1 100%);cursor:url('https://cdn-icons-png.flaticon.com/512/709/709496.png') 16 0, auto;}
+
+    .arena::before{
+      content:'';
+      position:absolute;inset:0;
+      background:url('https://cdn.pixabay.com/photo/2021/06/02/07/58/beach-6303643_1280.png') center top/cover no-repeat;
+      opacity:0.8;z-index:0;
+    }
+    .arena::after{
+      content:'';
+      position:absolute;left:0;right:0;bottom:0;height:55%;
+      background:url('https://cdn.pixabay.com/photo/2021/07/10/13/10/summer-6401065_1280.png') center bottom/cover no-repeat;
+      opacity:0.9;z-index:1;
+    }
+
+    .trash{position:absolute;user-select:none;cursor:pointer;transform-origin:center center;transition:transform .25s ease,opacity .35s ease;z-index:3;font-size:36px;}
+    .trash.small{font-size:28px}
+    .trash.medium{font-size:36px}
+    .trash.large{font-size:44px}
+    .collected{opacity:0;transform:scale(.2) rotate(0deg);pointer-events:none}
+
+    .hud{position:absolute;right:12px;top:12px}
+
+    .overlay{position:fixed;inset:0;background:rgba(5,10,10,0.45);display:flex;align-items:center;justify-content:center;z-index:20;opacity:0;pointer-events:none;transition:opacity .25s ease}
+    .overlay.show{opacity:1;pointer-events:auto}
+    .panel{background:#fff;padding:28px;border-radius:12px;min-width:280px;box-shadow:0 12px 40px rgba(2,12,30,0.25);text-align:center}
+    .panel h2{margin:0 0 8px 0}
+    .panel p{margin:0 0 18px 0}
+    .btn{display:inline-block;padding:10px 14px;border-radius:10px;background:#0077b6;color:#fff;text-decoration:none;font-weight:700}
+
+    .legend{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,0.85);padding:8px 10px;border-radius:10px;font-size:13px;z-index:2;pointer-events:none}
+    .legend b{display:block;margin-bottom:6px}
+    .legend .row{display:flex;gap:8px;align-items:center}
+
+    @media (max-width:520px){h1{font-size:20px}.panel{min-width:220px}}
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <h1>SDGs 不塑永續-淨灘</h1>
+      <div class="status hud">
+        <div>分數：<span id="score" class="score">0</span></div>
+        <div>剩餘：<span id="remaining">50</span></div>
+      </div>
+    </header>
+
+    <main class="arena" id="arena" aria-label="淨灘遊戲區">
+      <div class="legend" aria-hidden="true">
+        <b>垃圾與積分（示意）</b>
+        <div class="row">🧴 保特瓶 — 大（20 分）</div>
+        <div class="row">🍱 餐盒 — 中（10 分）</div>
+        <div class="row">🍃 紙類 — 小（5 分）</div>
+        <div class="row">🛍️ 塑膠袋 — 中（10 分）</div>
+        <div class="row">🧊 保麗龍 — 小（5 分）</div>
+        <div class="row">🥤 飲料杯 — 小（5 分）</div>
+        <div class="row">🍂 廚餘 — 中（8 分）</div>
+        <div class="row">🪵 漂流木 — 大（15 分）</div>
+      </div>
+    </main>
+
+    <div class="overlay" id="overlay" role="dialog" aria-modal="true">
+      <div class="panel">
+        <h2 id="resultTitle">任務成功！</h2>
+        <p id="resultText">恭喜你已清理完所有垃圾。</p>
+        <a href="#" id="nextBtn" class="btn">前往下一關</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const TYPES=[
+        {emoji:'🧴',label:'保特瓶',size:'large',points:20},
+        {emoji:'🍱',label:'餐盒',size:'medium',points:10},
+        {emoji:'🍃',label:'紙類',size:'small',points:5},
+        {emoji:'🛍️',label:'塑膠袋',size:'medium',points:10},
+        {emoji:'🧊',label:'保麗龍',size:'small',points:5},
+        {emoji:'🥤',label:'飲料杯',size:'small',points:5},
+        {emoji:'🍂',label:'廚餘',size:'medium',points:8},
+        {emoji:'🪵',label:'漂流木',size:'large',points:15}
+      ];
+      const TOTAL=50;
+      const arena=document.getElementById('arena');
+      const scoreEl=document.getElementById('score');
+      const remainingEl=document.getElementById('remaining');
+      const overlay=document.getElementById('overlay');
+      const nextBtn=document.getElementById('nextBtn');
+      let score=0;let remaining=TOTAL;
+
+      function rand(min,max){return Math.random()*(max-min)+min}
+      function pickType(){return TYPES[Math.floor(Math.random()*TYPES.length)]}
+
+      function createTrash(id){
+        const t=pickType();
+        const el=document.createElement('div');
+        el.className='trash '+t.size;
+        el.dataset.points=t.points;
+        el.dataset.label=t.label;
+        el.id='trash-'+id;
+        el.textContent=t.emoji;
+        const rot=Math.floor(rand(-30,30));
+        el.style.transform=`rotate(${rot}deg)`;
+        const left=rand(2,92);
+        const topPercent=rand(65,90);
+        el.style.left=left+'%';
+        el.style.top=topPercent+'%';
+        el.addEventListener('click',onPick);
+        return el;
+      }
+
+      function onPick(e){
+        const el=e.currentTarget;
+        const pts=Number(el.dataset.points)||0;
+        el.classList.add('collected');
+        score+=pts;
+        remaining-=1;
+        scoreEl.textContent=score;
+        remainingEl.textContent=remaining;
+        setTimeout(()=>{if(el&&el.parentNode)el.parentNode.removeChild(el);},450);
+        if(remaining===0){showOverlay();}
+      }
+
+      function showOverlay(){
+        const title=document.getElementById('resultTitle');
+        const text=document.getElementById('resultText');
+        title.textContent='任務成功！';
+        text.textContent=`總分：${score} 分 — 太棒了，你已清理完海灘！`;
+        overlay.classList.add('show');
+      }
+
+      function resetGame(){
+        const existing=arena.querySelectorAll('.trash');
+        existing.forEach(n=>n.remove());
+        score=0;remaining=TOTAL;
+        scoreEl.textContent=score;remainingEl.textContent=remaining;
+        overlay.classList.remove('show');
+        populate();
+      }
+
+      function populate(){
+        for(let i=0;i<TOTAL;i++){
+          const el=createTrash(i);
+          arena.appendChild(el);
+        }
+      }
+
+      nextBtn.addEventListener('click',ev=>{ev.preventDefault();resetGame();});
+      document.addEventListener('DOMContentLoaded',()=>{populate();});
+    })();
+  </script>
+</body>
+</html>
